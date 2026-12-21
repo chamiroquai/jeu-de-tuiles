@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mon jeu de tuiles</title>
+<meta name="claude:search" content="Jeu solo de pose de tuiles hexagonales et de jetons animaux, jouable au doigt sur téléphone. Chaque tour, on choisit une paire tuile + animal parmi quatre, on agrandit un paysage de montagnes, forêts, prairies, marais et rivières, puis on marque des points selon des figures d'animaux. Prototype avec formes provisoires, règles intégrées, barèmes modifiables et import de dessins personnels.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tuiles">
+<meta name="theme-color" content="#1d2b24">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1ea,#121a16);--ink:light-dark(#1d2b24,#e8efe9);--card:light-dark(#dde5d8,#1c2721);--line:light-dark(#b9c4b5,#34463c);--acc:#e8792b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Nunito,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:12px 14px 6px;max-width:760px;margin:auto}
+h1{font-size:22px;line-height:1.05;margin:0;flex:1 1 0;font-weight:800}
+header button{padding:6px 12px}
+.stats{display:flex;gap:6px 14px;flex-wrap:wrap;font-weight:700;font-size:14px;order:3;width:100%}
+.stats span{display:inline-flex;align-items:center;gap:4px}
+.stats img{width:18px;height:18px}
+main{max-width:760px;margin:auto;padding:0 12px 20px}
+#plateau-wrap{background:var(--card);border-radius:18px;overflow:hidden;position:relative}
+#plateau{display:block;width:100%;height:min(52vh,92vw);touch-action:manipulation}
+.proto{position:absolute;left:10px;bottom:6px;font-size:12px;opacity:.7;margin:0}
+.contour{fill:none;stroke:rgba(0,0,0,.35);stroke-width:1.5}
+.case polygon{fill:rgba(255,255,255,.3);stroke:var(--acc);stroke-width:2.5;stroke-dasharray:6 4;cursor:pointer}
+.halo{fill:none;stroke:var(--acc);stroke-width:4}
+.cible{cursor:pointer}
+#objectifs{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px}
+#objectifs button{flex:none;display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;min-height:40px;border-radius:999px;border:2px solid var(--line);font-size:14px}
+#objectifs svg{width:30px;height:30px}
+#consigne{font-weight:800;font-size:17px;margin:10px 2px 2px}
+#aide{margin:0 2px 8px;font-size:14px;opacity:.85}
+#actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+button{font:inherit;font-weight:700;min-height:44px;padding:8px 14px;border-radius:12px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button.prim{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#marche-wrap{display:flex;gap:6px;align-items:stretch}
+#pioche{flex:0 0 46px;border-radius:12px;background:var(--ink);color:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;font-weight:700;text-align:center;line-height:1.1}
+#pioche b{font-size:20px}
+#marche{flex:1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.paire{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 3px;border-radius:14px;background:var(--card);border:3px solid transparent}
+.paire.sel{border-color:var(--acc)}
+.paire button{border:none;padding:2px;min-height:44px;width:100%;border-radius:10px;display:grid;place-items:center}
+.paire button.sel{background:color-mix(in srgb,var(--acc) 35%,transparent)}
+.p-tuile svg{width:100%;max-width:80px;height:auto}
+.p-jeton svg{width:40px;height:40px}
+.p-jeton.coche{outline:3px solid var(--acc)}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:end center;z-index:10}
+#modal[hidden]{display:none}
+.sheet{background:var(--bg);width:min(560px,100%);max-height:88vh;overflow:auto;border-radius:20px 20px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom))}
+.sheet h2{margin:0 0 10px;font-size:26px;line-height:1.1}
+.sheet h3{margin:16px 0 4px;font-size:18px}
+.sheet p,.sheet li{max-width:65ch}
+.menu{display:grid;gap:8px}
+.rangee{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+table{width:100%;border-collapse:collapse}
+td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+td.n{text-align:right;font-weight:800;white-space:nowrap}
+td small{opacity:.75}
+.total td{font-size:20px;border:none}
+input[type=text],input[type=number]{font:inherit;font-size:16px;width:100%;padding:8px 10px;border-radius:10px;border:2px solid var(--line);background:transparent;color:var(--ink)}
+label{font-weight:700;display:block;margin-top:12px}
+.aide{font-size:13px;opacity:.8;margin:2px 0 0}
+.slot{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.slot .ap{width:52px;height:52px;border-radius:10px;flex:none;background:center/contain no-repeat}
+.slot .txt{flex:1}
+.slot small{display:block;opacity:.75}
+.btnfile{display:inline-grid;place-items:center;min-height:44px;padding:8px 14px;border-radius:12px;border:2px solid var(--ink);font-weight:700;cursor:pointer;margin:0}
+.err{color:#d33;font-weight:700}
+.legende{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;margin:6px 0}
+.legende i{display:inline-block;width:22px;height:22px;border-radius:4px;vertical-align:-2px;margin-right:4px}
+@media (prefers-reduced-motion:no-preference){.paire,.paire button{transition:background .15s,border-color .15s}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Mon jeu de tuiles</h1>
+  <button id="btnRegles">Règles</button>
+  <button id="btnMenu">Menu</button>
+  <div class="stats"><span id="tour">Tour 1 / 20</span><span id="nature">Pions nature : 0</span><span id="score">Score : 0</span></div>
+</header>
+<main>
+  <div id="plateau-wrap">
+    <svg id="plateau" role="img" aria-label="Ton paysage"></svg>
+    <p class="proto">Prototype : formes provisoires en attendant tes dessins</p>
+  </div>
+  <div id="objectifs" aria-label="Objectifs des animaux"></div>
+  <p id="consigne"></p>
+  <p id="aide"></p>
+  <div id="actions"></div>
+  <section id="marche-wrap" aria-label="Marché">
+    <div id="pioche"></div>
+    <div id="marche"></div>
+  </section>
+</main>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="defs"></defs></svg>
+<div id="modal" hidden><div class="sheet" id="sheet"></div></div>
+
+<script src="textures.js"></script>
+<script>
+{
+/* =====================================================================
+   RÉGLAGES DU JEU — modifie ici les valeurs par défaut.
+   Les barèmes sont aussi modifiables dans l'app (Menu > Barèmes de points).
+   Chaque liste se lit par position : position 0, 1, 2, 3…
+   Au-delà de la fin de la liste, c'est la dernière valeur qui compte.
+   ===================================================================== */
+const CONFIG = {
+  tours: 20,
+  tuilesPartie: 43,
+  bareme: {
+    ours:   [0, 4, 11, 19, 27],                 // position = nombre de paires d'ours
+    elan:   [0, 2, 5, 9, 13],                   // position = longueur d'une ligne droite (max = nb de valeurs - 1)
+    saumon: [0, 2, 5, 8, 12, 16, 20, 25],       // position = taille d'une chaîne de saumons
+    faucon: [0, 2, 5, 8, 11, 14, 18, 22, 26],   // position = nombre de faucons isolés
+    renard: [0, 1, 2, 3, 4, 5],                 // position = nombre d'espèces différentes autour d'un renard
+    terrainTaille: 7,                           // taille de zone qui donne le bonus
+    terrainBonus: 2,                            // points de bonus par terrain
+    pionNature: 1                               // points par pion nature restant
+  }
+};
+
+const TERR = [
+  {id:'montagne', nom:'Montagne', c:'#8a8f9c'},
+  {id:'foret',    nom:'Forêt',    c:'#2f6b3f'},
+  {id:'prairie',  nom:'Prairie',  c:'#cdbf4e'},
+  {id:'marais',   nom:'Marais',   c:'#5f9c87'},
+  {id:'riviere',  nom:'Rivière',  c:'#3f80c4'}
+];
+const TEX = window.TEXTURES || {};
+const CREDITS = [['Montagne','Sean Wang','Txe3apXKSNc'],['Forêt','Aamir','4-Iai8GslCI'],['Prairie','Andrew Sandeen','IPluvf0ju2g'],['Marais','Dan Meyers','TieB9BG7ud0'],['Rivière','Lionello DelPiccolo','qEswHvOmi1c']];
+const ANIM = [
+  {id:'ours',   nom:'Ours',   l:'O', c:'#6e4a2e', but:'Paires',
+   regle:"Fais des paires d'ours : exactement 2 ours côte à côte, sans autre ours qui les touche. Plus tu as de paires, plus chaque nouvelle paire rapporte.",
+   astuce:"Un groupe de 3 ours ou plus ne rapporte rien : garde tes paires bien séparées."},
+  {id:'elan',   nom:'Élan',   l:'É', c:'#b9803e', but:'Lignes',
+   regle:"Aligne tes élans en lignes droites (dans l'une des 3 directions des hexagones). Chaque ligne marque selon sa longueur, jusqu'à 4.",
+   astuce:"Des lignes peuvent se toucher : l'app choisit le découpage le plus avantageux."},
+  {id:'saumon', nom:'Saumon', l:'S', c:'#e46f6a', but:'Chaînes',
+   regle:"Forme des chaînes de saumons : chaque saumon touche au plus 2 autres saumons. Plus la chaîne est longue, plus elle rapporte (jusqu'à 7).",
+   astuce:"Si un saumon touche 3 saumons ou plus, tout le groupe ne compte plus."},
+  {id:'faucon', nom:'Faucon', l:'F', c:'#44566e', but:'Isolés',
+   regle:"Disperse tes faucons : chaque faucon qui ne touche aucun autre faucon compte. Plus tu en as, plus ça rapporte.",
+   astuce:"Deux faucons collés ne comptent ni l'un ni l'autre."},
+  {id:'renard', nom:'Renard', l:'R', c:'#e8792b', but:'Voisins variés',
+   regle:"Chaque renard marque 1 point par espèce différente autour de lui (renards compris), jusqu'à 5.",
+   astuce:"Place tes renards au milieu d'animaux variés."}
+];
+const T = Object.fromEntries(TERR.map(t => [t.id, t]));
+const A = Object.fromEntries(ANIM.map(a => [a.id, a]));
+const DIRS = [[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
+const HEX = [-90,-30,30,90,150,210];
+const S = 40, R3 = Math.sqrt(3);
+const NOTES = [[110,'Maître !'],[100,'Élite !'],[90,'Excellent !'],[80,'Très bien !'],[70,'Tu progresses !'],[60,'Un bon début !'],[0,'Continue, ça vient !']];
+const SLOTS = [
+  ...TERR.map(t => ({k:'terrain-'+t.id, nom:t.nom, f:'Hexagone pointe en haut, 520 × 600 px', c:t.c})),
+  ...ANIM.map(a => ({k:'animal-'+a.id, nom:a.nom, f:'Jeton rond, 400 × 400 px', c:a.c})),
+  {k:'nature', nom:'Pion nature', f:'200 × 200 px', c:'#7a5a2e'}
+];
+
+const $ = id => document.getElementById(id);
+const ls = {
+  get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } },
+  set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} },
+  del(k){ try { localStorage.removeItem(k); } catch(e){} }
+};
+const clone = o => JSON.parse(JSON.stringify(o));
+const key = (q,r) => q + ',' + r;
+const unkey = k => k.split(',').map(Number);
+const voisins = k => { const [q,r] = unkey(k); return DIRS.map(([dq,dr]) => key(q+dq, r+dr)); };
+const shuffle = a => { for (let i = a.length-1; i > 0; i--) { const j = Math.floor(Math.random()*(i+1)); [a[i],a[j]] = [a[j],a[i]]; } return a; };
+const val = (arr,n) => arr.length ? arr[Math.min(n, arr.length-1)] || 0 : 0;
+const bord = (t,d) => t.t.length === 1 ? t.t[0] : ((((d - t.rot) % 6) + 6) % 6 < 3 ? t.t[0] : t.t[1]);
+const sid = s => String(s).replace(/[^a-z0-9]/gi, c => c === ',' ? '_' : 'm');
+
+let bareme = Object.assign(clone(CONFIG.bareme), ls.get('mjt-bareme') || {});
+let visuels = {};
+let state = null;
+
+/* ---------- Visuels (stockés sur l'appareil, IndexedDB) ---------- */
+let dbP = null;
+const db = () => dbP || (dbP = new Promise((res, rej) => {
+  try {
+    const r = indexedDB.open('mjt-visuels', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('v');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  } catch(e) { rej(e); }
+}));
+async function chargerVisuels(){
+  try {
+    const d = await db();
+    await new Promise(res => {
+      const rq = d.transaction('v').objectStore('v').openCursor();
+      rq.onsuccess = () => { const c = rq.result; if (c) { visuels[c.key] = c.value; c.continue(); } else res(); };
+      rq.onerror = () => res();
+    });
+  } catch(e) {}
+}
+async function sauverVisuel(k, v){
+  if (v) visuels[k] = v; else delete visuels[k];
+  try {
+    const st = (await db()).transaction('v','readwrite').objectStore('v');
+    v ? st.put(v, k) : st.delete(k);
+  } catch(e) {}
+}
+function lireImage(file){
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const sc = Math.min(1, 600 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width*sc); c.height = Math.round(img.height*sc);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      res(c.toDataURL('image/png'));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(); };
+    img.src = url;
+  });
+}
+
+/* ---------- Mise en place ---------- */
+function genererTuiles(){
+  const tuiles = [];
+  TERR.forEach(t => ANIM.forEach(a => tuiles.push({t:[t.id], a:[a.id], k:true, rot:0})));
+  let cycle = [];
+  const prochain = () => { if (!cycle.length) cycle = shuffle(ANIM.map(a => a.id)); return cycle.pop(); };
+  for (let i = 0; i < 5; i++) for (let j = i+1; j < 5; j++) for (let n = 0; n < 6; n++) {
+    const nb = n < 4 ? 2 : 3, a = new Set();
+    while (a.size < nb) a.add(prochain());
+    tuiles.push({t:[TERR[i].id, TERR[j].id], a:[...a], k:false, rot:Math.floor(Math.random()*6)});
+  }
+  return shuffle(tuiles);
+}
+const tirer = () => { const s = state.sac; if (!s.length) return null; return s.splice(Math.floor(Math.random()*s.length), 1)[0]; };
+
+function nouvellePartie(){
+  const toutes = genererTuiles();
+  const cles = toutes.filter(t => t.k), doubles = toutes.filter(t => !t.k);
+  const depart = [cles.pop(), doubles.pop(), doubles.pop()];
+  state = {
+    tour:1, plateau:{}, pile:shuffle([...cles, ...doubles]).slice(0, CONFIG.tuilesPartie),
+    sac:shuffle(ANIM.flatMap(a => Array(20).fill(a.id))),
+    marche:{t:[], j:[]}, nature:0, phase:'choix', sel:null, selLibre:false,
+    attente:null, rempl3:false, mode:null, libre:null, choixJetons:[], fini:false
+  };
+  [[0,0],[0,1],[1,0]].forEach(([q,r], i) => { state.plateau[key(q,r)] = {...depart[i], tok:null}; });
+  for (let i = 0; i < 4; i++) { state.marche.t.push(state.pile.pop()); state.marche.j.push(tirer()); }
+  surpopAuto();
+  sauver(); rendre();
+}
+
+/* ---------- Surpopulation ---------- */
+function remplacerJetons(idx){
+  const anciens = idx.map(i => state.marche.j[i]);
+  idx.forEach(i => state.marche.j[i] = tirer());
+  anciens.forEach(x => x && state.sac.push(x));
+}
+function surpopAuto(){
+  for (let n = 0; n < 20; n++) {
+    const j = state.marche.j;
+    if (j.every(x => x && x === j[0])) remplacerJetons([0,1,2,3]); else break;
+  }
+}
+function trio(){
+  const j = state.marche.j;
+  for (const a of ANIM) {
+    const idx = j.map((x,i) => x === a.id ? i : -1).filter(i => i >= 0);
+    if (idx.length === 3) return {a:a.id, idx};
+  }
+  return null;
+}
+
+/* ---------- Déroulement ---------- */
+const tuileChoisie = () => state.sel && state.marche.t[state.sel.t];
+const jetonChoisi = () => state.sel && state.marche.j[state.sel.j];
+function cases(){
+  const P = state.plateau, s = new Set();
+  for (const k in P) for (const v of voisins(k)) if (!P[v]) s.add(v);
+  return [...s];
+}
+const ciblesJeton = () => { const a = jetonChoisi(); return Object.keys(state.plateau).filter(k => { const t = state.plateau[k]; return !t.tok && t.a.includes(a); }); };
+
+function annulerSel(){
+  if (state.selLibre) state.nature++;
+  state.sel = null; state.selLibre = false; state.attente = null; state.phase = 'choix';
+}
+function finTour(){
+  const m = state.marche;
+  m.t[state.sel.t] = null; m.j[state.sel.j] = null;
+  state.sel = null; state.attente = null; state.selLibre = false;
+  if (state.tour >= CONFIG.tours) { state.fini = true; state.phase = 'fin'; sauver(); rendre(); montrerScore(true); return; }
+  // Règle solo : la paire la plus éloignée de la pioche quitte le jeu, le reste glisse, on complète.
+  const defausse = arr => { for (let i = arr.length-1; i >= 0; i--) if (arr[i] != null) { arr[i] = null; return; } };
+  defausse(m.t); defausse(m.j);
+  const tasser = (arr, f) => { const r = arr.filter(x => x != null); return Array.from({length:4-r.length}, f).concat(r); };
+  m.t = tasser(m.t, () => state.pile.pop() || null);
+  m.j = tasser(m.j, tirer);
+  state.tour++; state.rempl3 = false; state.phase = 'choix';
+  surpopAuto(); sauver(); rendre();
+}
+
+/* ---------- Score ---------- */
+function calculer(){
+  const P = state.plateau, b = bareme, tok = {};
+  for (const k in P) if (P[k].tok) tok[k] = P[k].tok;
+  const de = a => Object.keys(tok).filter(k => tok[k] === a);
+  const groupes = a => {
+    const set = new Set(de(a)), vu = new Set(), out = [];
+    for (const k of set) {
+      if (vu.has(k)) continue;
+      const g = [], f = [k]; vu.add(k);
+      while (f.length) { const c = f.pop(); g.push(c); for (const v of voisins(c)) if (set.has(v) && !vu.has(v)) { vu.add(v); f.push(v); } }
+      out.push(g);
+    }
+    return out;
+  };
+  const res = {animaux:{}, terrains:{}, nature:0, total:0};
+
+  const paires = groupes('ours').filter(g => g.length === 2).length;
+  res.animaux.ours = {pts:val(b.ours, paires), detail:paires + (paires > 1 ? ' paires' : ' paire')};
+
+  { const libre = new Set(de('elan')), max = Math.max(1, b.elan.length - 1), lignes = []; let pts = 0;
+    while (libre.size) {
+      let best = null;
+      for (const k of libre) {
+        const [q,r] = unkey(k);
+        for (let d = 0; d < 3; d++) {
+          const [dq,dr] = DIRS[d];
+          if (libre.has(key(q-dq, r-dr))) continue;
+          const seg = [k]; let x = q+dq, y = r+dr;
+          while (seg.length < max && libre.has(key(x,y))) { seg.push(key(x,y)); x += dq; y += dr; }
+          if (!best || seg.length > best.length) best = seg;
+        }
+      }
+      best.forEach(k => libre.delete(k)); pts += val(b.elan, best.length); lignes.push(best.length);
+    }
+    res.animaux.elan = {pts, detail:lignes.length ? 'lignes de ' + lignes.sort((x,y) => y-x).join(', ') : 'aucun élan'}; }
+
+  { const set = new Set(de('saumon')), ch = []; let pts = 0;
+    for (const g of groupes('saumon')) if (g.every(k => voisins(k).filter(v => set.has(v)).length <= 2)) { pts += val(b.saumon, g.length); ch.push(g.length); }
+    res.animaux.saumon = {pts, detail:ch.length ? 'chaînes de ' + ch.sort((x,y) => y-x).join(', ') : 'aucune chaîne valide'}; }
+
+  { const set = new Set(de('faucon')), n = [...set].filter(k => !voisins(k).some(v => set.has(v))).length;
+    res.animaux.faucon = {pts:val(b.faucon, n), detail:n + (n > 1 ? ' faucons isolés' : ' faucon isolé')}; }
+
+  { let pts = 0; const d = [];
+    for (const k of de('renard')) { const n = new Set(voisins(k).map(v => tok[v]).filter(Boolean)).size; pts += val(b.renard, n); d.push(n); }
+    res.animaux.renard = {pts, detail:d.length ? 'espèces voisines : ' + d.join(', ') : 'aucun renard'}; }
+
+  for (const t of TERR) {
+    let max = 0; const vu = new Set();
+    for (const k in P) {
+      if (vu.has(k) || !P[k].t.includes(t.id)) continue;
+      let n = 0; const f = [k]; vu.add(k);
+      while (f.length) {
+        const c = f.pop(); n++;
+        voisins(c).forEach((v, d) => {
+          if (!vu.has(v) && P[v] && bord(P[c], d) === t.id && bord(P[v], (d+3) % 6) === t.id) { vu.add(v); f.push(v); }
+        });
+      }
+      max = Math.max(max, n);
+    }
+    const bonus = max >= b.terrainTaille ? b.terrainBonus : 0;
+    res.terrains[t.id] = {taille:max, bonus, pts:max + bonus};
+  }
+  res.nature = state.nature * b.pionNature;
+  res.total = Object.values(res.animaux).reduce((s,x) => s + x.pts, 0) + Object.values(res.terrains).reduce((s,x) => s + x.pts, 0) + res.nature;
+  return res;
+}
+
+/* ---------- Dessin ---------- */
+const pt = (cx,cy,deg,s) => { const a = deg*Math.PI/180; return (cx + s*Math.cos(a)).toFixed(1) + ',' + (cy + s*Math.sin(a)).toFixed(1); };
+const poly = (cx,cy,degs,s) => degs.map(d => pt(cx,cy,d,s)).join(' ');
+function svgJeton(a, cx, cy, r, petit, cle){
+  const img = visuels['animal-' + a];
+  let o = cle ? `<circle cx="${cx}" cy="${cy}" r="${r+3}" fill="#fff" stroke="#1d2b24" stroke-width="1.5"/>` : '';
+  if (img) o += `<image href="${img}" x="${cx-r}" y="${cy-r}" width="${2*r}" height="${2*r}"/>`;
+  else o += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${A[a].c}" stroke="#fff" stroke-width="${petit ? 1.2 : 2}"/><text x="${cx}" y="${cy}" dy=".36em" text-anchor="middle" font-size="${(r*1.1).toFixed(1)}" font-family="Nunito,sans-serif" font-weight="800" fill="#fff">${A[a].l}</text>`;
+  return o;
+}
+function svgTuile(t, cx, cy, id, s = S){
+  let o = '';
+  const parts = t.t.length === 1 ? [[t.t[0], HEX]]
+    : [[t.t[0], [30,-30,-90,-150].map(d => d - 60*t.rot)], [t.t[1], [-150,-210,-270,-330].map(d => d - 60*t.rot)]];
+  parts.forEach(([ter, degs], i) => {
+    const p = poly(cx, cy, degs, s), img = visuels['terrain-' + ter];
+    if (img) { const c = 'c' + id + '-' + i; o += `<clipPath id="${c}"><polygon points="${p}"/></clipPath><image href="${img}" x="${cx - s*R3/2}" y="${cy - s}" width="${s*R3}" height="${2*s}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${c})"/>`; }
+    else o += `<polygon points="${p}" fill="${TEX[ter] ? `url(#tx-${ter})` : T[ter].c}"/>`;
+  });
+  if (t.t.length === 2) o += `<line x1="${pt(cx,cy,30-60*t.rot,s).split(',')[0]}" y1="${pt(cx,cy,30-60*t.rot,s).split(',')[1]}" x2="${pt(cx,cy,-150-60*t.rot,s).split(',')[0]}" y2="${pt(cx,cy,-150-60*t.rot,s).split(',')[1]}" stroke="rgba(255,255,255,.55)" stroke-width="1.5"/>`;
+  o += `<polygon points="${poly(cx, cy, HEX, s)}" class="contour"/>`;
+  if (t.tok) o += svgJeton(t.tok, cx, cy, s*0.55);
+  else { const n = t.a.length, r = s*0.2, gap = r*2.4; t.a.forEach((a, i) => { o += svgJeton(a, cx + (i - (n-1)/2)*gap, cy, r, true, t.k); }); }
+  return o;
+}
+const pos = k => { const [q,r] = unkey(k); return [S*R3*(q + r/2), S*1.5*r]; };
+
+function rendrePlateau(){
+  const P = state.plateau, ks = Object.keys(P);
+  const cand = state.phase === 'tuile' ? cases() : [];
+  const cibles = state.phase === 'jeton' ? new Set(ciblesJeton()) : new Set();
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  ks.concat(cand).forEach(k => { const [x,y] = pos(k); x0 = Math.min(x0,x); x1 = Math.max(x1,x); y0 = Math.min(y0,y); y1 = Math.max(y1,y); });
+  const w = Math.max(x1 - x0 + S*2.2, S*R3*5), h = Math.max(y1 - y0 + S*2.6, S*6);
+  const cx = (x0 + x1)/2, cy = (y0 + y1)/2;
+  let o = '';
+  ks.forEach(k => {
+    const [x,y] = pos(k), c = cibles.has(k);
+    o += `<g data-k="${k}"${c ? ' class="cible"' : ''}>${svgTuile(P[k], x, y, 'b' + sid(k))}${c ? `<polygon points="${poly(x,y,HEX,S-2)}" class="halo"/>` : ''}</g>`;
+  });
+  cand.forEach(k => {
+    if (state.attente && state.attente.k === k) return;
+    const [x,y] = pos(k);
+    o += `<g data-k="${k}" class="case"><polygon points="${poly(x,y,HEX,S*0.9)}"/></g>`;
+  });
+  if (state.attente) {
+    const [x,y] = pos(state.attente.k);
+    o += `<g data-k="${state.attente.k}" class="cible">${svgTuile({...tuileChoisie(), rot:state.attente.rot, tok:null}, x, y, 'ap')}<polygon points="${poly(x,y,HEX,S-2)}" class="halo"/></g>`;
+  }
+  const svg = $('plateau');
+  svg.setAttribute('viewBox', `${(cx - w/2).toFixed(1)} ${(cy - h/2).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`);
+  svg.innerHTML = o;
+}
+
+function rendreMarche(){
+  const m = state.marche; let h = '';
+  const actif = !state.fini && (state.phase === 'choix' || state.phase === 'tuile' || state.mode);
+  for (let i = 0; i < 4; i++) {
+    const t = m.t[i], j = m.j[i];
+    const sT = state.sel && state.sel.t === i, sJ = state.sel && state.sel.j === i;
+    const lT = state.libre && state.libre.t === i, lJ = state.libre && state.libre.j === i;
+    const coche = state.mode === 'rempl' && state.choixJetons.includes(i);
+    h += `<div class="paire${sT && sJ ? ' sel' : ''}">
+      <button class="p-tuile${sT || lT ? ' sel' : ''}" data-part="t" data-i="${i}" ${t && actif && state.mode !== 'rempl' ? '' : 'disabled'} aria-label="Tuile ${i+1}">${t ? `<svg viewBox="${-S*0.92} ${-S*1.05} ${S*1.84} ${S*2.1}">${svgTuile(t, 0, 0, 'm' + i)}</svg>` : ''}</button>
+      <button class="p-jeton${sJ || lJ ? ' sel' : ''}${coche ? ' coche' : ''}" data-part="j" data-i="${i}" ${j && actif ? '' : 'disabled'} aria-label="${j ? A[j].nom : 'vide'}">${j ? `<svg viewBox="-22 -22 44 44">${svgJeton(j, 0, 0, 19)}</svg>` : ''}</button>
+    </div>`;
+  }
+  $('marche').innerHTML = h;
+  $('pioche').innerHTML = `<span>Pioche</span><b>${state.pile.length}</b>`;
+}
+
+function rendreObjectifs(){
+  const sc = calculer();
+  $('objectifs').innerHTML = ANIM.map(a => `<button data-obj="${a.id}" aria-label="Objectif ${a.nom}"><svg viewBox="-16 -16 32 32">${svgJeton(a.id, 0, 0, 14)}</svg>${a.but} · ${sc.animaux[a.id].pts}</button>`).join('');
+}
+
+function bouton(id, txt, cls, dis){ return `<button data-act="${id}"${cls ? ` class="${cls}"` : ''}${dis ? ' disabled' : ''}>${txt}</button>`; }
+
+function rendreActions(){
+  let c = '', a = '', b = '';
+  const nom = x => x ? A[x].nom.toLowerCase() : '';
+  if (state.fini) {
+    c = `Partie terminée : ${calculer().total} points.`;
+    a = "Regarde le détail pour voir d'où viennent tes points.";
+    b = bouton('voirScore', 'Voir le détail', 'prim') + bouton('nouvelle', 'Nouvelle partie');
+  } else if (state.mode === 'libre') {
+    c = 'Choix libre : touche une tuile, puis un animal.';
+    a = "Ils peuvent venir de paires différentes. Le pion nature n'est dépensé qu'une fois les deux choisis.";
+    b = bouton('annulerMode', 'Annuler');
+  } else if (state.mode === 'rempl') {
+    c = 'Touche les animaux du marché à remplacer.';
+    a = 'Ils retournent dans le sac et de nouveaux animaux sont tirés.';
+    b = bouton('validerRempl', `Remplacer (${state.choixJetons.length})`, 'prim', !state.choixJetons.length) + bouton('annulerMode', 'Annuler');
+  } else if (state.phase === 'choix') {
+    c = 'Étape 1 : choisis une paire tuile + animal en bas.';
+    a = "Regarde où l'animal pourrait aller dans ton paysage : il ne peut se poser que sur une tuile qui montre son icône.";
+    const tr = trio();
+    if (tr && !state.rempl3) { b += bouton('trio', `Remplacer les 3 ${nom(tr.a)}s`); a = `Trois ${nom(tr.a)}s au marché : tu peux les remplacer gratuitement (une fois par tour). ` + a; }
+    if (state.nature > 0) b += bouton('libre', 'Pion nature : choix libre') + bouton('rempl', 'Pion nature : remplacer des animaux');
+  } else if (state.phase === 'tuile') {
+    if (!state.attente) {
+      c = 'Étape 2 : touche une case en pointillés pour poser la tuile.';
+      a = 'Les terrains identiques qui se touchent forment des zones : ta plus grande zone de chaque terrain rapporte 1 point par tuile.';
+    } else {
+      c = 'Touche la tuile pour la faire pivoter, puis valide.';
+      a = 'Fais coïncider les bords de même terrain pour agrandir tes zones.';
+    }
+    b = bouton('pivoter', 'Pivoter', '', !state.attente || tuileChoisie().t.length === 1) + bouton('validerTuile', 'Valider la tuile', 'prim', !state.attente) + bouton('annulerSel', 'Changer de paire');
+  } else if (state.phase === 'jeton') {
+    const n = ciblesJeton().length, x = jetonChoisi();
+    c = n ? `Étape 3 : pose ton ${nom(x)} sur une tuile entourée.` : `Aucune tuile libre n'accepte ce ${nom(x)}.`;
+    a = n ? `Rappel ${A[x].nom} : ${A[x].regle} Une tuile à icône cerclée de blanc donne un pion nature.` : "Il retourne dans le sac. Tu pourras mieux préparer la suite.";
+    b = bouton('passerJeton', n ? 'Ne pas placer cet animal' : 'Continuer', n ? '' : 'prim');
+  }
+  $('consigne').textContent = c;
+  $('aide').textContent = a;
+  $('actions').innerHTML = b;
+}
+
+function rendreEntete(){
+  $('tour').textContent = state.fini ? 'Partie terminée' : `Tour ${state.tour} / ${CONFIG.tours}`;
+  const img = visuels['nature'];
+  $('nature').innerHTML = (img ? `<img src="${img}" alt="">` : '') + `Pions nature : ${state.nature}`;
+  $('score').textContent = `Score : ${calculer().total}`;
+}
+
+function rendre(){ rendreEntete(); rendrePlateau(); rendreObjectifs(); rendreActions(); rendreMarche(); }
+function sauver(){ ls.set('mjt-partie', state); }
+
+/* ---------- Fenêtres ---------- */
+function ouvrir(html){ $('sheet').innerHTML = html; $('modal').hidden = false; $('sheet').scrollTop = 0; }
+function fermer(){ $('modal').hidden = true; }
+const fermerBtn = '<div class="rangee"><button data-act="fermer">Fermer</button></div>';
+
+function montrerScore(fin){
+  const s = calculer(), tot = s.total;
+  const note = NOTES.find(([n]) => tot >= n)[1];
+  ouvrir(`<h2>${fin ? 'Partie terminée' : 'Score actuel'} : ${tot} points</h2>
+    ${fin ? `<p><b>${note}</b> Repères en solo : 60 correct, 80 très bien, 100 élite.</p>` : ''}
+    <h3>Animaux</h3><table>${ANIM.map(a => `<tr><td>${a.nom}<br><small>${s.animaux[a.id].detail}</small></td><td class="n">${s.animaux[a.id].pts}</td></tr>`).join('')}</table>
+    <h3>Plus grandes zones de terrain</h3><table>${TERR.map(t => { const x = s.terrains[t.id]; return `<tr><td>${t.nom}<br><small>${x.taille} tuile${x.taille > 1 ? 's' : ''}${x.bonus ? ` + bonus ${x.bonus}` : ` (bonus dès ${bareme.terrainTaille})`}</small></td><td class="n">${x.pts}</td></tr>`; }).join('')}</table>
+    <table><tr><td>Pions nature restants (${state.nature})</td><td class="n">${s.nature}</td></tr><tr class="total"><td>Total</td><td class="n">${tot}</td></tr></table>
+    <div class="rangee">${fin ? bouton('nouvelle', 'Nouvelle partie', 'prim') : ''}<button data-act="fermer">Fermer</button></div>`);
+}
+
+function montrerObjectif(id){
+  const a = A[id], s = calculer().animaux[id], b = bareme[id];
+  const lib = {ours:'paire(s)', elan:'élan(s) en ligne', saumon:'saumon(s) en chaîne', faucon:'faucon(s) isolé(s)', renard:'espèce(s) voisine(s)'}[id];
+  const lignes = b.map((v, i) => i ? `<tr><td>${i}${i === b.length-1 ? ' ou plus' : ''} ${lib}</td><td class="n">${v} pts</td></tr>` : '').join('');
+  ouvrir(`<h2>${a.nom} : ${a.but.toLowerCase()}</h2><p>${a.regle}</p><p><b>Astuce :</b> ${a.astuce}</p>
+    <h3>Barème</h3><table>${lignes}</table>
+    <p>${id === 'renard' ? 'Compté pour chaque renard.' : id === 'faucon' ? 'Compté une fois pour tous tes faucons isolés.' : id === 'ours' ? 'Compté une fois pour toutes tes paires.' : 'Compté pour chaque groupe.'}</p>
+    <h3>Pour l'instant</h3><p>${s.detail} : <b>${s.pts} points</b>.</p>${fermerBtn}`);
+}
+
+function montrerRegles(){
+  ouvrir(`<h2>Comment jouer</h2>
+    <p><b>But :</b> en ${CONFIG.tours} tours, construis un paysage de tuiles hexagonales et places-y des animaux pour marquer le plus de points.</p>
+    <h3>Un tour en 3 étapes</h3>
+    <ol>
+      <li><b>Choisis</b> une paire tuile + animal parmi les 4 du marché.</li>
+      <li><b>Pose la tuile</b> à côté d'une tuile de ton paysage. Tu peux la pivoter.</li>
+      <li><b>Pose l'animal</b> sur une tuile libre qui montre son icône (pas forcément celle que tu viens de poser), ou renonce-y.</li>
+    </ol>
+    <p>Ensuite, la paire la plus à droite du marché est retirée, les autres glissent à droite, et deux nouvelles paires arrivent depuis la pioche.</p>
+    <h3>Les terrains</h3>
+    <div class="legende">${TERR.map(t => `<span><i style="background:${t.c} ${TEX[t.id] ? `url(${TEX[t.id]}) center/cover` : ''}"></i>${t.nom}</span>`).join('')}</div>
+    <p>À la fin, ta plus grande zone connectée de chaque terrain rapporte 1 point par tuile, +${bareme.terrainBonus} si elle fait au moins ${bareme.terrainTaille} tuiles. Deux tuiles sont connectées si leurs bords qui se touchent ont le même terrain.</p>
+    <h3>Les animaux</h3>
+    <p>Chaque espèce marque d'une façon différente. Touche les pastilles sous le plateau pour voir le détail et tes points actuels.</p>
+    <ul>${ANIM.map(a => `<li><b>${a.nom} :</b> ${a.regle}</li>`).join('')}</ul>
+    <h3>Les pions nature</h3>
+    <p>Poser un animal sur une tuile à une seule icône (cerclée de blanc) te donne un pion nature. Dépense-le pour choisir librement une tuile et un animal, ou pour remplacer des animaux du marché. Chaque pion restant vaut ${bareme.pionNature} point à la fin.</p>
+    <h3>Surpopulation</h3>
+    <p>Si les 4 animaux du marché sont identiques, ils sont remplacés automatiquement. S'il y en a 3 identiques, tu peux les remplacer gratuitement une fois par tour.</p>
+    ${fermerBtn}`);
+}
+
+function montrerMenu(){
+  ouvrir(`<h2>Menu</h2><div class="menu">
+    ${bouton('voirScore', 'Détail du score actuel')}
+    ${bouton('regles', 'Règles')}
+    ${bouton('bareme', 'Barèmes de points')}
+    ${bouton('visuels', 'Mes visuels')}
+    ${bouton('confNouvelle', 'Nouvelle partie')}
+    ${bouton('fermer', 'Fermer')}</div>`);
+}
+
+function montrerBareme(msg){
+  const champ = (id, nom, aide) => `<label for="b-${id}">${nom}</label><input type="text" id="b-${id}" value="${bareme[id].join(', ')}" inputmode="numeric"><p class="aide">${aide}</p>`;
+  const nb = (id, nom) => `<label for="b-${id}">${nom}</label><input type="number" id="b-${id}" value="${bareme[id]}" inputmode="numeric">`;
+  ouvrir(`<h2>Barèmes de points</h2>
+    <p class="aide">Chaque liste se lit par position : la 1re valeur correspond à 0, la 2e à 1, etc. Au-delà, la dernière valeur compte. Le score en cours se met à jour tout de suite.</p>
+    ${msg ? `<p class="err">${msg}</p>` : ''}
+    ${champ('ours', 'Ours', 'Position = nombre de paires.')}
+    ${champ('elan', 'Élan', "Position = longueur d'une ligne. La longueur maximale = nombre de valeurs moins 1.")}
+    ${champ('saumon', 'Saumon', "Position = taille d'une chaîne.")}
+    ${champ('faucon', 'Faucon', 'Position = nombre de faucons isolés.')}
+    ${champ('renard', 'Renard', "Position = nombre d'espèces différentes autour d'un renard.")}
+    ${nb('terrainTaille', 'Taille de zone pour le bonus de terrain')}
+    ${nb('terrainBonus', 'Bonus de terrain (points)')}
+    ${nb('pionNature', 'Points par pion nature restant')}
+    <div class="rangee">${bouton('sauverBareme', 'Enregistrer', 'prim')}${bouton('defautBareme', 'Valeurs par défaut')}${bouton('fermer', 'Fermer')}</div>`);
+}
+function sauverBareme(){
+  const nv = clone(bareme);
+  for (const a of ANIM) {
+    const v = $('b-' + a.id).value.split(/[\s,;]+/).filter(Boolean).map(Number);
+    if (!v.length || v.some(x => !Number.isFinite(x))) return montrerBareme(`La liste « ${a.nom} » contient une valeur qui n'est pas un nombre.`);
+    nv[a.id] = v;
+  }
+  for (const k of ['terrainTaille','terrainBonus','pionNature']) {
+    const v = Number($('b-' + k).value);
+    if (!Number.isFinite(v)) return montrerBareme('Une des valeurs de terrain ou de pion nature est invalide.');
+    nv[k] = v;
+  }
+  bareme = nv; ls.set('mjt-bareme', bareme); rendre(); fermer();
+}
+
+function montrerVisuels(msg){
+  ouvrir(`<h2>Mes visuels</h2>
+    <p class="aide">Tes dessins restent sur cet appareil : ils ne sont envoyés nulle part. PNG à fond transparent conseillé. Chaque dessin remplace sa forme provisoire dès qu'il est chargé.</p>
+    ${msg ? `<p class="err">${msg}</p>` : ''}
+    ${SLOTS.map(s => `<div class="slot"><div class="ap" data-ap="${s.k}" style="background-color:${visuels[s.k] ? 'transparent' : s.c}"></div>
+      <div class="txt"><b>${s.nom}</b><small>${s.f}</small></div>
+      <label class="btnfile">Choisir<input type="file" accept="image/*" data-slot="${s.k}" hidden></label>
+      ${visuels[s.k] ? bouton('retirer:' + s.k, 'Retirer') : ''}</div>`).join('')}
+    <p class="aide">Textures provisoires des terrains : photos Unsplash, licence libre. ${CREDITS.map(([t,a,id]) => `${t} par <a href="https://unsplash.com/photos/${id}">${a}</a>`).join(', ')}.</p>
+    ${fermerBtn}`);
+  document.querySelectorAll('[data-ap]').forEach(e => { const k = e.dataset.ap, v = visuels[k] || (k.startsWith('terrain-') && TEX[k.slice(8)]); if (v) { e.style.backgroundImage = `url("${v}")`; e.style.backgroundSize = visuels[k] ? 'contain' : 'cover'; } });
+}
+
+/* ---------- Événements ---------- */
+$('btnMenu').addEventListener('click', montrerMenu);
+$('btnRegles').addEventListener('click', montrerRegles);
+$('modal').addEventListener('click', e => { if (e.target === $('modal')) fermer(); });
+$('objectifs').addEventListener('click', e => { const b = e.target.closest('[data-obj]'); if (b) montrerObjectif(b.dataset.obj); });
+
+$('sheet').addEventListener('change', async e => {
+  const inp = e.target.closest('input[type=file]');
+  if (!inp || !inp.files[0]) return;
+  try { await sauverVisuel(inp.dataset.slot, await lireImage(inp.files[0])); rendre(); montrerVisuels(); }
+  catch(err) { montrerVisuels("Impossible de lire cette image. Essaie un PNG ou un JPEG."); }
+});
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (!b || b.disabled) return;
+  const act = b.dataset.act;
+  if (act.startsWith('retirer:')) { sauverVisuel(act.slice(8), null).then(() => { rendre(); montrerVisuels(); }); return; }
+  switch (act) {
+    case 'fermer': fermer(); break;
+    case 'voirScore': montrerScore(state.fini); break;
+    case 'regles': montrerRegles(); break;
+    case 'bareme': montrerBareme(); break;
+    case 'sauverBareme': sauverBareme(); break;
+    case 'defautBareme': bareme = clone(CONFIG.bareme); ls.del('mjt-bareme'); rendre(); montrerBareme(); break;
+    case 'visuels': montrerVisuels(); break;
+    case 'confNouvelle':
+      ouvrir(`<h2>Nouvelle partie ?</h2><p>La partie en cours sera abandonnée.</p><div class="rangee">${bouton('nouvelle', 'Oui, recommencer', 'prim')}${bouton('fermer', 'Non')}</div>`); break;
+    case 'nouvelle': fermer(); nouvellePartie(); break;
+    case 'trio': { const tr = trio(); if (tr) { remplacerJetons(tr.idx); state.rempl3 = true; surpopAuto(); sauver(); rendre(); } break; }
+    case 'libre': annulerSel(); state.mode = 'libre'; state.libre = {}; rendre(); break;
+    case 'rempl': annulerSel(); state.mode = 'rempl'; state.choixJetons = []; rendre(); break;
+    case 'annulerMode': state.mode = null; state.libre = null; state.choixJetons = []; rendre(); break;
+    case 'validerRempl':
+      state.nature--; remplacerJetons(state.choixJetons); state.mode = null; state.choixJetons = []; surpopAuto(); sauver(); rendre(); break;
+    case 'pivoter': if (state.attente) { state.attente.rot = (state.attente.rot + 1) % 6; rendre(); } break;
+    case 'validerTuile':
+      state.plateau[state.attente.k] = {...tuileChoisie(), rot:state.attente.rot, tok:null};
+      state.attente = null; state.phase = 'jeton'; sauver(); rendre(); break;
+    case 'annulerSel': annulerSel(); sauver(); rendre(); break;
+    case 'passerJeton': state.sac.push(jetonChoisi()); finTour(); break;
+  }
+});
+
+$('marche').addEventListener('click', e => {
+  const b = e.target.closest('button[data-part]');
+  if (!b || b.disabled || state.fini) return;
+  const i = +b.dataset.i, part = b.dataset.part;
+  if (state.mode === 'rempl') {
+    if (part === 'j') { const c = state.choixJetons, p = c.indexOf(i); p < 0 ? c.push(i) : c.splice(p, 1); rendre(); }
+    return;
+  }
+  if (state.mode === 'libre') {
+    state.libre[part] = i;
+    if (state.libre.t != null && state.libre.j != null) {
+      state.nature--; state.sel = {t:state.libre.t, j:state.libre.j}; state.selLibre = true;
+      state.mode = null; state.libre = null; state.phase = 'tuile'; state.attente = null; sauver();
+    }
+    rendre(); return;
+  }
+  if (state.phase === 'choix' || state.phase === 'tuile') {
+    if (state.selLibre) state.nature++;
+    state.sel = {t:i, j:i}; state.selLibre = false; state.phase = 'tuile'; state.attente = null;
+    sauver(); rendre();
+  }
+});
+
+$('plateau').addEventListener('click', e => {
+  const g = e.target.closest('[data-k]');
+  if (!g || state.fini) return;
+  const k = g.dataset.k;
+  if (state.phase === 'tuile') {
+    if (state.plateau[k]) return;
+    if (state.attente && state.attente.k === k) state.attente.rot = (state.attente.rot + 1) % 6;
+    else state.attente = {k, rot:state.attente ? state.attente.rot : tuileChoisie().rot};
+    rendre(); return;
+  }
+  if (state.phase === 'jeton') {
+    const t = state.plateau[k], a = jetonChoisi();
+    if (t && !t.tok && t.a.includes(a)) { t.tok = a; if (t.k) state.nature++; finTour(); }
+  }
+});
+
+/* ---------- Démarrage ---------- */
+$('defs').innerHTML = Object.keys(TEX).map(k => `<pattern id="tx-${k}" patternUnits="userSpaceOnUse" width="200" height="200"><image href="${TEX[k]}" width="200" height="200"/></pattern>`).join('');
+async function start(d){
+  await chargerVisuels();
+  const s = (d && d.state) || ls.get('mjt-partie');
+  if (s && s.plateau && s.marche) { state = s; rendre(); } else nouvellePartie();
+  if (!ls.get('mjt-vu-regles')) { ls.set('mjt-vu-regles', true); montrerRegles(); }
+}
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({state}));
+if (hot && hot.ready) hot.ready(start); else start(hot && hot.data || {});
+if ('serviceWorker' in navigator && location.hostname.endsWith('github.io')) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
